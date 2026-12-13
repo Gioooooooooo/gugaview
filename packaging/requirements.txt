@@ -1,0 +1,4 @@
+pillow>=10
+pygame>=2.5
+capstone>=5
+pyinstaller>=6

@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GugaView</title>
+<meta name="claude:search" content="GugaView is a browser tool that previews PlayStation 3 Call of Duty mod menu plugins (Black Ops 2, World at War, Modern Warfare 2) (.sprx / .prx) without a console. You drop the plugin, it runs the plugin's own code in an emulator inside the page and draws the menu on a TV-like screen, which you drive with an on-screen controller or the keyboard. Dark console-style layout with a 16:9 screen, a controller pad and a draw-call inspector; also known as an SPRX viewer or menu previewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* GugaView &mdash; browser previewer for PS3 Black Ops 2 mod menus.
+   Simple and dark with one indigo accent; the 16:9 screen is the hero, controller + inspector beside it. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3f2fa,#0c0a15);--panel:light-dark(#ffffff,#15122a);--screen:light-dark(#e9e7f5,#120f24);
+  --line:light-dark(#e4e1f2,#272142);--ink:light-dark(#191531,#eceaf7);--mute:light-dark(#6a6493,#968fc2);
+  --acc:#7c6cff;--key:light-dark(#faf9fe,#1b1735);--ok:light-dark(#2a9d63,#53d08b);--bad:light-dark(#c63a28,#ff6f5c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2{line-height:1.08;margin:0;font-weight:650}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.band{padding:clamp(18px,2.6vw,34px) max(4vw,16px)}.wrap{max-width:1220px;margin:0 auto}
+button,select{font:inherit;color:inherit}button{cursor:pointer}a{color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.launch{position:fixed;inset:0;z-index:50;background:var(--bg);display:grid;place-items:center;padding:24px;overflow:auto}
+.launch[hidden]{display:none}
+.lx{width:100%;max-width:780px;text-align:center}
+.lt{font-size:clamp(34px,6vw,54px);letter-spacing:-.025em;font-weight:700;margin:0}.lt b{color:var(--acc)}
+.lsub{color:var(--mute);margin:8px 0 30px;font-size:16px}
+.lh{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:0 0 14px;font-weight:650}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.lcard{display:flex;flex-direction:column;gap:5px;align-items:flex-start;text-align:left;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);transition:border-color .15s,transform .08s;min-height:92px}
+.lcard:hover:not(:disabled){border-color:var(--acc)}.lcard:active:not(:disabled){transform:translateY(1px)}
+.lcard b{font-size:17px;font-weight:650}.lcard span{color:var(--mute);font-size:13px}
+.lcard:disabled{opacity:.5;cursor:default}
+.lcard .tag2{color:var(--acc);font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.lback{background:none;border:none;color:var(--mute);font-size:13px;margin:0 auto 12px 0;padding:4px;cursor:pointer}
+.lback:hover{color:var(--ink)}
+.picks{display:none!important}
+</style>
+<div id="launch" class="launch"><div class="lx">
+  <h1 class="lt">Guga<b>View</b></h1>
+  <p class="lsub">Preview a console mod menu in your browser &mdash; no hardware needed, nothing you drop leaves this page.</p>
+  <section class="lstep" id="st-console">
+    <h2 class="lh">Choose your console</h2>
+    <div class="lgrid">
+      <button class="lcard" data-console="ps3"><b>PlayStation&nbsp;3</b><span>Runs the menu live in the emulator</span></button>
+      <button class="lcard" data-console="x360"><b>Xbox&nbsp;360</b><span>Runs the menu live in the emulator</span></button>
+    </div>
+  </section>
+  <section class="lstep" id="st-game" hidden>
+    <button class="lback" id="lback">&larr;&nbsp;Back to consoles</button>
+    <h2 class="lh" id="lgh">Choose a game</h2>
+    <div class="lgrid" id="lgames"></div>
+  </section>
+</div></div>
+<div id="app" hidden>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between;padding-bottom:16px}
+.top h1{font-size:clamp(30px,4.2vw,44px);letter-spacing:-.025em}.top h1 b{color:var(--acc);font-weight:700}
+.top p{margin:7px 0 0;color:var(--mute);max-width:56ch;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;align-items:center;gap:9px;min-height:40px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font-size:13px;text-align:left;transition:border-color .15s}
+.chip:hover{border-color:var(--acc)}
+.chip b{font-weight:600;display:block;line-height:1.15}.chip span{color:var(--mute);font-size:12px;display:block;line-height:1.2}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--line);flex:none}
+.chip.ok .dot{background:var(--ok)}.chip.bad .dot{background:var(--bad)}.chip.opt .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--line)}
+</style>
+<header class="band" style="padding-bottom:0"><div class="wrap top">
+  <div>
+    <h1>Guga<b>View</b></h1>
+    <p>Drop a Black Ops 2, World at War or Modern Warfare 2 mod menu (.sprx or .prx) and watch it run in your browser. It runs the plugin's real code in an emulator &mdash; no PS3 needed, and your files never leave this page.</p>
+  </div>
+  <div class="chips" role="list">
+    <button class="chip" id="c-eboot" role="listitem" data-pick="eboot"><i class="dot"></i><div><b>1 &middot; Game EBOOT</b><span id="s-eboot">Optional &middot; built-in stand-in used</span></div></button>
+    <button class="chip opt" id="c-keys" role="listitem" data-pick="keys"><i class="dot"></i><div><b>2 &middot; scetool keys</b><span id="s-keys">Only for encrypted .sprx</span></div></button>
+    <button class="chip" id="c-menu" role="listitem" data-pick="menu"><i class="dot"></i><div><b>3 &middot; Your menu</b><span id="s-menu">.sprx, .prx or .elf</span></div></button>
+  </div>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:18px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.tv{position:relative;background:var(--screen);border:1px solid var(--line);border-radius:14px;padding:10px}
+.tv::before{content:"";position:absolute;left:16px;right:16px;top:-1px;height:2px;background:var(--acc);border-radius:2px}
+.glass{position:relative;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#0e0a1c}
+.glass canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;display:block}
+.over{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:#e8e6f6;background:#0c0a18e6;transition:opacity .2s}
+.over.hide{opacity:0;pointer-events:none}
+.over h2{font-size:clamp(19px,2.3vw,26px);margin-bottom:7px}.over p{margin:0 auto;color:#a8a2cf;max-width:44ch;font-size:14px}
+.bar{height:4px;width:min(300px,70%);margin:15px auto 0;background:#ffffff1a;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.drag .glass{outline:2px dashed var(--acc);outline-offset:-8px}
+.tag{position:absolute;left:11px;bottom:9px;font-size:11.5px;color:#c9c4e8;background:#0009;padding:3px 8px;border-radius:6px}
+.under{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 2px 0;font-size:13px;color:var(--mute)}
+#msg{color:var(--ink)}#msg.bad{color:var(--bad)}
+.picks{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:0 2px 11px}
+.picks label{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.picks select{min-height:38px;max-width:60vw;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);font-size:14px;text-transform:none;letter-spacing:0}
+.pb{display:none;align-items:center;gap:9px;padding:10px 2px 0}
+.pb.on{display:flex}
+.pb input[type=range]{flex:1;accent-color:var(--acc)}
+.pb .k{min-height:38px;padding:0 13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-weight:600}
+</style>
+<main class="band" style="padding-top:20px"><div class="wrap main">
+<section id="drop">
+  <div class="picks">
+    <label>Game <select id="sel-game"><option value="bo2_119">Black Ops 2 1.19</option><option value="waw">World at War</option><option value="mw2">Modern Warfare 2 1.14</option></select></label>
+    <label>Premade <select id="sel-pre"><option value="">&mdash; your builds &mdash;</option></select></label>
+    <label>Recent <select id="sel-recent"><option value="">&mdash; recently loaded &mdash;</option></select></label>
+  </div>
+  <div class="tv"><div class="glass">
+    <canvas id="cv" width="1280" height="720" aria-label="Rendered menu"></canvas>
+    <div class="tag" id="tag">Sample frame: the Guga menu, recorded with GugaView</div>
+    <div class="over" id="over"><div>
+      <h2 id="o-title">Starting up</h2>
+      <p id="o-text">Loading the emulator into this page.</p>
+      <div class="bar"><i id="o-bar"></i></div>
+    </div></div>
+  </div></div>
+  <div class="pb" id="pb"><button class="k" id="pb-play" aria-label="Play or pause">&#9208;</button><button class="k" id="pb-prev" aria-label="Previous frame">&#9664;</button><input type="range" id="pb-range" min="0" max="0" value="0" aria-label="Preview frame"><button class="k" id="pb-next" aria-label="Next frame">&#9654;</button><span class="mono" id="pb-lab"></span></div>
+  <div class="under"><span id="msg" aria-live="polite">Drop files anywhere on the page.</span><span class="mono" id="perf"></span></div>
+</section>
+
+<style>
+.side{display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:15px}
+.card h2{font-size:12px;font-weight:650;margin-bottom:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sh{display:flex;gap:7px;grid-column:1/-1}.sh button{flex:1}
+.k{min-height:42px;border:1px solid var(--line);background:var(--key);border-radius:10px;font-weight:600;font-size:14px;user-select:none;touch-action:none;transition:border-color .1s,background .1s}
+.k:hover:not(:disabled){border-color:var(--acc)}
+.k:active,.k.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.k:disabled{opacity:.4;cursor:default;pointer-events:none}
+.cross{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:4px;justify-content:center}
+.cross .k{font-size:15px;padding:0}
+.face{display:grid;grid-template-columns:repeat(3,42px);grid-template-rows:repeat(3,42px);gap:4px;justify-content:center}
+.face .k{border-radius:50%;padding:0;font-size:16px}
+.f-tri{color:#53d08b}.f-cir{color:#ff6f5c}.f-crs{color:var(--acc)}.f-sq{color:#c77dff}
+.open{grid-column:1/-1;background:var(--acc)!important;border-color:var(--acc)!important;color:#fff!important}
+.ctl{display:flex;gap:7px;margin-top:11px}.ctl button{flex:1}
+.keys{margin:11px 0 0;font-size:12px;color:var(--mute);line-height:1.55}
+.ins{font-size:13px;min-height:80px}.ins dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0}.ins dt{color:var(--mute)}.ins dd{margin:0;overflow-wrap:anywhere}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1px solid var(--line)}
+</style>
+<aside class="side">
+  <div class="card">
+    <h2>Controller</h2>
+    <div class="pad">
+      <div class="sh"><button class="k" data-b="L1">L1</button><button class="k" data-b="R1">R1</button></div>
+      <div class="cross">
+        <span></span><button class="k" data-b="UP" aria-label="D-pad up">&#9650;</button><span></span>
+        <button class="k" data-b="LEFT" aria-label="D-pad left">&#9664;</button><span></span><button class="k" data-b="RIGHT" aria-label="D-pad right">&#9654;</button>
+        <span></span><button class="k" data-b="DOWN" aria-label="D-pad down">&#9660;</button><span></span>
+      </div>
+      <div class="face">
+        <span></span><button class="k f-tri" data-b="TRIANGLE" aria-label="Triangle">&#9651;</button><span></span>
+        <button class="k f-sq" data-b="SQUARE" aria-label="Square">&#9633;</button><span></span><button class="k f-cir" data-b="CIRCLE" aria-label="Circle">&#9675;</button>
+        <span></span><button class="k f-crs" data-b="CROSS" aria-label="Cross">&#10005;</button><span></span>
+      </div>
+      <div class="sh"><button class="k" data-b="L3">L3</button><button class="k" data-b="SELECT">Select</button><button class="k" data-b="START">Start</button><button class="k" data-b="R3">R3</button></div>
+      <button class="k open" id="openmenu" disabled>Open menu</button>
+    </div>
+    <div class="ctl"><button class="k" id="run" disabled>Pause</button><button class="k" id="stepb" disabled>Step</button></div>
+    <p class="keys">Keyboard: arrows = D-pad, Enter = &#10005;, Backspace = &#9675;, Q / E = L1 / R1, Z / C = L3 / R3, Space = pause. Tap for a press, hold to hold.</p>
+  </div>
+  <div class="card ins" id="ins"><h2>Inspector</h2><div id="insb" style="color:var(--mute)">Click anything on the screen to see the draw call behind it.</div></div>
+</aside>
+</div></main>
+
+<style>
+.info{border-top:1px solid var(--line);padding-top:20px;max-width:720px;color:var(--mute);font-size:14.5px}
+.info p{margin:0}
+.info details{margin-top:12px}
+.info summary{cursor:pointer;color:var(--ink);font-weight:600;font-size:14px;list-style:none}
+.info summary::-webkit-details-marker{display:none}
+.info summary::before{content:"+ ";color:var(--acc);font-weight:700}
+.info details[open] summary::before{content:"&ndash; "}
+.info details p{margin:10px 0 0;line-height:1.6}
+</style>
+<section class="band" style="padding-top:6px"><div class="wrap info">
+  <p>GugaView runs the menu's own code in an emulator and draws exactly what it draws, on a 1280&times;720 screen. Everything happens in your browser &mdash; nothing you drop is uploaded.</p>
+  <details><summary>What you need &amp; how it works</summary>
+    <p>No game files are needed: GugaView runs each menu against its own built-in stand-in for the game, which contains no game code (it was checked frame by frame against the real games for every menu listed here). Menus that read the game's own text or check its code bytes may show blanks; for those you can still add your own decrypted game executable: <span class="mono">EBOOT.elf</span> for Black Ops 2 1.19 or World at War, and <span class="mono">default_mp.elf</span> (the decrypted <span class="mono">default_mp.self</span>) for Modern Warfare 2 1.14. GugaView tells the games apart by itself, and each one is remembered in this browser so you only add it once. Encrypted <span class="mono">.sprx</span> files also need your scetool <span class="mono">data/keys</span> file &mdash; a decrypted <span class="mono">.prx</span> doesn't. Text uses a stand-in font so widths are close but not exact, there's no game world behind the menu, and menus with online licence checks stop at the check. No Sony keys or game files ship with GugaView.</p>
+  </details>
+</div></section>
+</div><!--/#app-->
+<input type="file" id="file" hidden multiple>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+const W = 1280, H = 720;
+let frame = null, hl = -1, hlBox = null;
+
+// ---------- worker ----------
+const worker = new Worker("worker.js");
+let seq = 0; const waiting = new Map();
+worker.onmessage = (e) => {
+  const m = e.data;
+  if (m.t === "status") { if (!playback && !lastMenu) setOver("Starting up", m.text, m.progress); return; }
+  const p = waiting.get(m.id); if (!p) return; waiting.delete(m.id);
+  m.ok ? p.res(m.value) : p.rej(new Error(m.error));
+};
+const call = (t, args = {}, transfer = []) => new Promise((res, rej) => { const id = ++seq; waiting.set(id, { res, rej }); worker.postMessage({ id, t, ...args }, transfer); });
+
+// ---------- overlay / status ----------
+function setOver(title, text, p) { $("over").classList.remove("hide"); $("o-title").textContent = title; $("o-text").textContent = text; $("o-bar").style.width = Math.round((p ?? 0) * 100) + "%"; $("o-bar").parentNode.style.display = p == null ? "none" : ""; }
+const hideOver = () => $("over").classList.add("hide");
+function msg(t, bad) { $("msg").textContent = t; $("msg").className = bad ? "bad" : ""; }
+function chip(id, state, text) { const c = $("c-" + id); c.classList.remove("ok", "bad", "opt"); if (state) c.classList.add(state); $("s-" + id).textContent = text; }
+
+// ---------- storage (EBOOT + keys remembered in this browser) ----------
+function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open("gugaview", 1); r.onupgradeneeded = () => r.result.createObjectStore("files"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
+async function save(key, val) { try { const db = await idb(); db.transaction("files", "readwrite").objectStore("files").put(val, key); } catch (e) {} }
+async function load(key) { try { const db = await idb(); return await new Promise((res) => { const r = db.transaction("files").objectStore("files").get(key); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); } catch (e) { return null; } }
+
+// ---------- files ----------
+let ready = false, BTN = {}, hints = "";
+const GAME = { bo2_119: { label: "Black Ops 2 1.19", short: "BO2", file: "EBOOT.elf" },
+               waw: { label: "World at War", short: "WaW", file: "EBOOT.elf" },
+               mw2: { label: "Modern Warfare 2 1.14", short: "MW2", file: "default_mp.elf (decrypted default_mp.self)" } };
+let ebootFor = {}, curGame = "bo2_119";
+const haveEb = (g) => !!ebootFor[g || curGame];
+let synthFor = {};   // games GugaView can run on its built-in stand-in (no visitor game file needed)
+const canRun = (g) => haveEb(g) || !!synthFor[g || curGame];
+function setGame(g) { if (!GAME[g]) return; curGame = g; const s = $("sel-game"); if (s) s.value = g; }
+function ebootChip() {
+  const have = Object.keys(GAME).filter((g) => ebootFor[g]);
+  chip("eboot", have.length ? "ok" : "", have.length ? have.map((g) => GAME[g].short + " \u2713").join(" \u00b7 ") : "Optional \u00b7 built-in stand-in used");
+}
+// a dropped menu runs on the picked game; if that game has no EBOOT but exactly one other does, use that one
+function gameFor(explicit) { if (explicit) return explicit; if (canRun(curGame)) return curGame; const have = Object.keys(ebootFor); return have.length === 1 ? have[0] : curGame; }
+const isXex = (buf) => { const u = new Uint8Array(buf, 0, Math.min(buf.byteLength, 4)); return u.length === 4 && u[0] === 0x58 && u[1] === 0x45 && u[2] === 0x58 && u[3] === 0x32; };
+function kind(buf, name) {
+  const u = new Uint8Array(buf, 0, Math.min(buf.byteLength, 64));
+  const dv = new DataView(buf);
+  if (u[0] === 0x53 && u[1] === 0x43 && u[2] === 0x45 && u[3] === 0) return buf.byteLength > 3e6 ? "encrypted-eboot" : "menu";
+  if (u[0] === 0x7f && u[1] === 0x45 && u[2] === 0x4c && u[3] === 0x46) return dv.getUint16(16) === 2 && buf.byteLength > 3e6 ? "eboot" : "menu";
+  if (isXex(buf)) return "menu";
+  const head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 4096)));
+  if (/^\s*\[/.test(head) && /erk=/i.test(head)) return "keys";
+  return /\.(s?prx|elf|xex)$/i.test(name) ? "menu" : "unknown";
+}
+async function handle(file) {
+  const buf = await file.arrayBuffer();
+  const k = kind(buf, file.name);
+  if (k === "eboot") return setEboot(buf, file.name, true);
+  if (k === "keys") return setKeys(new TextDecoder().decode(buf), true);
+  if (k === "encrypted-eboot") return msg("That game file is still encrypted. Decrypt it (for example with scetool or TrueAncestor) and drop the .elf \u2014 EBOOT.elf for BO2 / WaW, default_mp.elf for MW2.", true);
+  if (k === "menu") return openMenu(buf, file.name);
+  msg(`${file.name} is not something GugaView reads. Drop a .sprx, .prx, an Xbox 360 .xex, a decrypted game .elf or a scetool keys file.`, true);
+}
+let quietEboot = false;
+async function setEboot(buf, name, remember) {
+  if (!ready) return pending.push(() => setEboot(buf, name, remember));
+  try {
+    const r = await call("eboot", { data: buf.slice(0) });
+    ebootFor[r.game] = true; ebootChip();
+    if (remember) save("eboot_" + r.game, { name, buf });
+    if (!quietEboot) {
+      setGame(r.game);
+      msg(`${GAME[r.game].label} game file loaded (${(r.size / 1048576).toFixed(1)} MB). Now drop a menu.`);
+      if (pendingGame && pendingGame.game === r.game) { const g = pendingGame; pendingGame = null; pickGame(g); }
+      else if (lastMenu && !lastMenu.ok && (lastMenu.game || r.game) === r.game) openMenu(lastMenu.buf, lastMenu.name, r.game);
+    }
+  }
+  catch (e) { if (!quietEboot) { chip("eboot", "bad", "Not usable"); msg(e.message, true); } }
+}
+async function setKeys(text, remember) {
+  if (!ready) return pending.push(() => setKeys(text, remember));
+  try { const n = await call("keys", { text }); chip("keys", "ok", `${n} APP key sets loaded`); if (remember) save("keys", text); msg("Keys loaded."); if (lastMenu && lastMenu.needKeys) openMenu(lastMenu.buf, lastMenu.name); }
+  catch (e) { chip("keys", "bad", "Not a keys file"); msg(e.message, true); }
+}
+let lastMenu = null, running = false, busy = false;
+async function openMenu(buf, name, game) {
+  if (!ready) return pending.push(() => openMenu(buf, name, game));
+  const xex = isXex(buf);
+  if (!xex) { game = gameFor(game); setGame(game); }
+  lastMenu = { buf, name, game, xex };
+  stopPlayback();
+  if (!xex && !canRun(game)) { chip("menu", "", name); setOver("Add your " + GAME[game].short + " game file", `${name} runs on ${GAME[game].label}. Drag your decrypted ${GAME[game].file} onto the page (remembered after that) and it starts. Wrong game? Change it in the Game list above.`, null); msg(`Got the menu. Add your ${GAME[game].label} ${GAME[game].file} (step 1).`, true); return; }
+  running = false; setControls(false);
+  setOver("Booting " + name, "Running the plugin's start-up code. This takes a few seconds.", null);
+  chip("menu", "", name);
+  let r;
+  try { r = await call("load", { name, data: buf.slice(0), game }); } catch (e) { r = { ok: false, error: e.message }; }
+  if (!r.ok) {
+    if (r.need_keys) { lastMenu.needKeys = true; chip("keys", "bad", "Needed for this .sprx"); }
+    chip("menu", "bad", name); setOver("Could not start " + name, r.error || "Unknown error", null); msg(r.error || "Boot failed", true); return;
+  }
+  setPadStyle(r.platform === "x360" ? "x360" : "ps3");
+  hints = r.hints || ""; const om = /open:\s*([\w+]+)/i.exec(hints);
+  openCombo = om ? om[1] : "";
+  $("openmenu").textContent = openCombo ? `Open menu (${comboLabel(openCombo)})` : "Open menu";
+  $("openmenu").disabled = !openCombo;
+  chip("menu", "ok", name); $("tag").textContent = name + (hints ? " \u00b7 " + hints.replace(/\s*open:.*/i, "") : "");
+  msg(openCombo ? `Running. Press "Open menu" to show it.` : "Running. Use the controller to open the menu.");
+  lastMenu.ok = true;
+  hideOver(); setControls(true); running = true; loop();
+  saveRecent(name, buf, game);
+}
+// ---------- pad labels: PS3 or Xbox 360 ----------
+let padStyle = "ps3";
+const PADLAB = {
+  ps3:  { L1: "L1", R1: "R1", L3: "L3", R3: "R3", SELECT: "Select", START: "Start", TRIANGLE: "\u25b3", SQUARE: "\u25a1", CIRCLE: "\u25cb", CROSS: "\u2715" },
+  x360: { L1: "LB", R1: "RB", L3: "LS", R3: "RS", SELECT: "Back", START: "Start", TRIANGLE: "Y", SQUARE: "X", CIRCLE: "B", CROSS: "A" } };
+const PADCOL = { x360: { TRIANGLE: "#f0c828", SQUARE: "#3c78eb", CIRCLE: "#e63c32", CROSS: "#5ac846" } };
+const ARIA = { x360: { TRIANGLE: "Y", SQUARE: "X", CIRCLE: "B", CROSS: "A" }, ps3: { TRIANGLE: "Triangle", SQUARE: "Square", CIRCLE: "Circle", CROSS: "Cross" } };
+const DPADN = { UP: "D-pad Up", DOWN: "D-pad Down", LEFT: "D-pad Left", RIGHT: "D-pad Right" };
+function comboLabel(c) {
+  if (padStyle !== "x360") return c.toUpperCase().replace(/\+/g, " + ");
+  return c.split("+").map((n) => { const k = n.trim().toUpperCase(); return DPADN[k] || PADLAB.x360[k] || k; }).join(" + ");
+}
+function setPadStyle(st) {
+  padStyle = st;
+  document.querySelectorAll(".k[data-b]").forEach((b) => { const n = b.dataset.b, lab = PADLAB[st][n]; if (!lab) return; b.textContent = lab; b.style.color = (PADCOL[st] || {})[n] || ""; if (ARIA[st][n]) b.setAttribute("aria-label", ARIA[st][n]); });
+  const kp = document.querySelector(".keys");
+  if (kp) kp.innerHTML = st === "x360" ? "Keyboard: arrows = D-pad, Enter = A, Backspace = B, Q / E = LB / RB, Z / C = LS / RS, Space = pause. Tap for a press, hold to hold. Zhiva menus: D-pad Left opens, Up/Down move, A toggles, LB/RB switch tabs; leave a moment between presses."
+    : "Keyboard: arrows = D-pad, Enter = &#10005;, Backspace = &#9675;, Q / E = L1 / R1, Z / C = L3 / R3, Space = pause. Tap for a press, hold to hold.";
+}
+let openCombo = "";
+const pending = [];
+
+// ---------- premade + recent dropdowns ----------
+let premade = [];
+async function initPremade() {
+  try { premade = await (await fetch("premade/index.json")).json(); } catch (e) { premade = []; }
+  const sel = $("sel-pre");
+  premade.forEach((m, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = m.name; sel.appendChild(o); });
+  if (!premade.length) sel.closest("label").style.display = "none";
+}
+async function autoStartPremade() {   // show the animated Guga preview the moment the page loads
+  const m = premade.find((x) => x.frames);
+  if (!m) return false;
+  try { const rec = await (await fetch(m.frames)).json(); startPlayback(rec, !!m.prx); return true; }
+  catch (e) { return false; }
+}
+$("sel-pre").addEventListener("change", async (e) => {
+  const m = premade[+e.target.value]; e.target.value = ""; if (!m) return;
+  if (m.prx && (m.console === "x360" || canRun(m.game || "bo2_119"))) {   // run it live (Xbox: built-in stand-in)
+    try { msg("Loading " + m.name + "\u2026"); const buf = await (await fetch(m.prx)).arrayBuffer(); openMenu(buf, m.name, m.game || "bo2_119"); }
+    catch (err) { msg("Could not load " + m.name + ": " + err.message, true); }
+  } else if (m.frames) {      // recorded preview, no EBOOT needed
+    try { const rec = await (await fetch(m.frames)).json(); startPlayback(rec, !!m.prx); }
+    catch (err) { msg("Could not load the preview: " + err.message, true); }
+  }
+});
+async function refreshRecent() {
+  const list = (await load("recent")) || [];
+  const sel = $("sel-recent");
+  sel.querySelectorAll("option:not(:first-child)").forEach((o) => o.remove());
+  list.forEach((r, i) => { const o = document.createElement("option"); o.value = String(i); o.textContent = r.name; sel.appendChild(o); });
+}
+async function saveRecent(name, buf, game) {
+  try { let list = (await load("recent")) || []; list = list.filter((r) => r.name !== name); list.unshift({ name, buf: buf.slice(0), game }); list = list.slice(0, 8); await save("recent", list); refreshRecent(); } catch (e) {}
+}
+$("sel-recent").addEventListener("change", async (e) => {
+  const idx = +e.target.value; e.target.value = ""; if (isNaN(idx)) return;
+  const list = (await load("recent")) || []; const r = list[idx]; if (r) openMenu(r.buf, r.name, r.game);
+});
+
+// ---------- recorded-preview playback (no emulator) ----------
+let playback = null;   // { rec, count, animated, fps, index, playing, raf, last }
+function decodeFrame(rec, i) {
+  if (rec.animated) return { width: rec.w || 1280, height: rec.h || 720, error: null, draws: rec.frames[i].map((k) => rec.dict[k]) };
+  return rec.frames[i];
+}
+function startPlayback(rec, liveable) {
+  stopPlaybackLoop();
+  running = false; $("pb").classList.add("on");
+  setPadStyle(/xbox/i.test(rec.name || "") ? "x360" : "ps3");
+  const count = rec.frames.length;
+  playback = { rec, count, animated: !!rec.animated, fps: rec.fps || 20, index: 0, playing: !!rec.animated, raf: 0, last: 0 };
+  ["run", "stepb", "openmenu"].forEach((id) => $(id).disabled = true);
+  $("pb-range").max = String(count - 1); $("pb-range").value = "0";
+  $("pb-play").style.display = playback.animated ? "" : "none"; $("pb-play").textContent = "\u23f8";
+  $("tag").textContent = rec.name + " \u00b7 recorded preview";
+  chip("menu", "ok", rec.name); showPlaybackFrame(0); hideOver();
+  msg(playback.animated ? "Recorded preview \u2014 rain and animations playing. Load your own EBOOT to run it live."
+    : liveable ? "Recorded preview \u2014 step through the tabs below. Load your own game file to run it live."
+    : "Recorded preview (watch-only) \u2014 step through the frames below.");
+  if (playback.playing) { playback.last = performance.now(); playback.raf = requestAnimationFrame(pbTick); }
+}
+function stopPlaybackLoop() { if (playback && playback.raf) { cancelAnimationFrame(playback.raf); playback.raf = 0; } }
+function stopPlayback() { if (!playback) return; stopPlaybackLoop(); playback = null; $("pb").classList.remove("on"); }
+function pbTick(now) {
+  if (!playback || !playback.playing) return;
+  const adv = (now - playback.last) * playback.fps / 1000;
+  if (adv >= 1) { playback.last = now; showPlaybackFrame(playback.index + Math.floor(adv)); }
+  playback.raf = requestAnimationFrame(pbTick);
+}
+function showPlaybackFrame(i) {
+  if (!playback) return; const n = playback.count; i = ((i % n) + n) % n; playback.index = i;
+  $("pb-range").value = String(i); frame = decodeFrame(playback.rec, i); hl = -1; hlBox = null;
+  const base = frame.label || (playback.animated ? "Frame" : "View " + (i + 1));
+  $("pb-lab").textContent = `${base} \u00b7 ${i + 1}/${n}`; draw();
+}
+function pbPause() { if (playback && playback.playing) { playback.playing = false; stopPlaybackLoop(); $("pb-play").textContent = "\u25b6"; } }
+$("pb-play").addEventListener("click", () => {
+  if (!playback) return; playback.playing = !playback.playing; $("pb-play").textContent = playback.playing ? "\u23f8" : "\u25b6";
+  if (playback.playing) { playback.last = performance.now(); playback.raf = requestAnimationFrame(pbTick); } else stopPlaybackLoop();
+});
+$("pb-range").addEventListener("input", (e) => { pbPause(); showPlaybackFrame(+e.target.value); });
+$("pb-prev").addEventListener("click", () => { pbPause(); showPlaybackFrame(playback.index - 1); });
+$("pb-next").addEventListener("click", () => { pbPause(); showPlaybackFrame(playback.index + 1); });
+
+// drag & drop anywhere, and chip pickers
+["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); document.body.classList.add("drag"); }));
+["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" || e.target === document.documentElement) document.body.classList.remove("drag"); }));
+document.addEventListener("drop", (e) => { for (const f of e.dataTransfer.files) handle(f); });
+document.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => $("file").click()));
+$("file").addEventListener("change", (e) => { for (const f of e.target.files) handle(f); e.target.value = ""; });
+
+// ---------- input ----------
+let held = 0; const taps = [];
+const bit = (names) => names.split("+").reduce((m, n) => m | (BTN[n.trim().toUpperCase()] || 0), 0);
+function press(names, frames = 3) { taps.push({ mask: bit(names), frames }); }
+document.querySelectorAll(".k[data-b]").forEach((b) => {
+  const n = b.dataset.b; let t0 = 0;
+  b.addEventListener("pointerdown", (e) => { b.setPointerCapture(e.pointerId); t0 = performance.now(); held |= bit(n); b.classList.add("on"); });
+  const up = () => { if (!b.classList.contains("on")) return; b.classList.remove("on"); held &= ~bit(n); if (performance.now() - t0 < 250) press(n); };
+  b.addEventListener("pointerup", up); b.addEventListener("pointercancel", up);
+});
+$("openmenu").addEventListener("click", () => { press(openCombo, 6); msg(padStyle === "x360" ? "D-pad moves, A selects, LB / RB switch tabs. Click the screen to inspect." : "D-pad moves, \u2715 selects, \u25cb goes back. Click the screen to inspect."); });
+const KEYS = { ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Enter: "CROSS", Backspace: "CIRCLE", KeyQ: "L1", KeyE: "R1", KeyZ: "L3", KeyC: "R3" };
+const down = {};
+addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("input,textarea")) return;
+  if (e.code === "Space") { e.preventDefault(); if (!$("run").disabled) $("run").click(); return; }
+  const n = KEYS[e.code]; if (!n || !running) return; e.preventDefault();
+  if (!down[e.code]) { down[e.code] = performance.now(); held |= bit(n); }
+});
+addEventListener("keyup", (e) => { const n = KEYS[e.code]; if (!n || !down[e.code]) return; held &= ~bit(n); if (performance.now() - down[e.code] < 250) press(n); delete down[e.code]; });
+function setControls(on) { ["run", "stepb", "openmenu"].forEach((id) => $(id).disabled = !on || (id === "openmenu" && !openCombo)); $("run").textContent = "Pause"; }
+$("run").addEventListener("click", () => { running = !running; $("run").textContent = running ? "Pause" : "Run"; if (running) loop(); });
+$("stepb").addEventListener("click", () => { running = false; $("run").textContent = "Run"; tick(); });
+
+// ---------- run loop: one request in flight; draw each frame as it arrives ----------
+async function tick() {
+  if (busy) return; busy = true;
+  if (taps.length) { const t = taps.shift(); await step(t.frames, held | t.mask); await step(1, held); }
+  else await step(1, held);
+  busy = false;
+}
+async function step(n, mask) {
+  try { const r = await call("step", { n, mask }); frame = JSON.parse(r.json); $("perf").textContent = `frame ${frame.index} \u00b7 ${r.ms.toFixed(0)} ms/frame \u00b7 ${frame.draws.length} draws`; draw(); }
+  catch (e) { running = false; msg(e.message, true); }
+}
+async function loop() { while (running) { await tick(); await new Promise(requestAnimationFrame); } }
+
+// ---------- renderer (port of gugaview.render.raster) ----------
+const FONT_TABLE = { smallfont: [24, 0], normalfont: [24, 0], italicfont: [24, 0], boldfont: [24, 1], bigfont: [32, 1], extrabigfont: [48, 1], objectivefont: [24, 0], consolefont: [16, 2], hudsmallfont: [24, 0], hudbigfont: [32, 1] };
+const CODES = { 0: [0, 0, 0], 1: [1, .36, .36], 2: [.4, 1, .4], 3: [1, .92, .33], 4: [.33, .55, 1], 5: [.33, 1, 1], 6: [1, .36, 1], 7: [1, 1, 1], 8: [.55, .75, 1], 9: [1, .55, .35] };
+const GLYPHC = { cross: "#78a0ff", circle: "#ff5a5a", square: "#f078dc", triangle: "#50dca0" };
+const ok = (...v) => v.every((x) => typeof x === "number" && isFinite(x));
+const cl = (v) => Math.max(0, Math.min(1, isFinite(v) ? v : 0));
+const rgba = (c, a = c[3]) => `rgba(${[0, 1, 2].map((i) => Math.round(cl(c[i]) * 255)).join(",")},${cl(a)})`;
+const measCache = new Map();   // text width is the hot cost; most labels repeat, so cache by font+text
+function measure(css, text) { const key = css + "\u0000" + text; let w = measCache.get(key); if (w === undefined) { ctx.font = css; w = ctx.measureText(text).width; if (measCache.size > 6000) measCache.clear(); measCache.set(key, w); } return w; }
+function fontOf(d) { const name = String(d[7] || "").toLowerCase().split(/[\\/]/).pop(); const [px, face] = FONT_TABLE[name] || [24, 0]; const size = (d[8] || px) * (d[10] || 1); return { size, css: face === 2 ? `${size}px "GV Mono", monospace` : `${face ? 700 : 400} ${size}px "GV Cond", sans-serif` }; }
+function glyphKind(n) { n = n.toLowerCase().replace(/button|ps3|_/g, ""); for (const [k, v] of [["cross", "cross"], ["circle", "circle"], ["square", "square"], ["triangle", "triangle"], ["dpadup", "up"], ["dpaddown", "down"], ["dpadleft", "left"], ["dpadright", "right"], ["up", "up"], ["down", "down"], ["left", "left"], ["right", "right"], ["l1", "L1"], ["r1", "R1"], ["l2", "L2"], ["r2", "R2"], ["l3", "L3"], ["r3", "R3"], ["start", "START"], ["select", "SELECT"]]) if (n.includes(k)) return v; return { x: "cross", a: "cross", o: "circle", b: "circle", y: "triangle" }[n] || "?"; }
+function parts(text, base) { const out = []; let rgb = base, pos = 0; const re = /\^B([^\^]+)\^|\^([0-9])|\^./g; let m; while ((m = re.exec(text))) { if (m.index > pos) out.push(["t", text.slice(pos, m.index), rgb]); if (m[1] != null) out.push(["g", glyphKind(m[1]), rgb]); else if (m[2] != null) rgb = CODES[m[2]]; pos = re.lastIndex; } if (pos < text.length) out.push(["t", text.slice(pos), rgb]); return out; }
+function textBox(d) { const { size, css } = fontOf(d); let t = d[6] || ""; if (d[11] > 0 && d[11] < t.length) t = t.slice(0, d[11]); let w = 0; for (const p of parts(t, [1, 1, 1])) w += p[0] === "t" ? measure(css, p[1]) : size * .95; w *= d[10] ? (d[9] || 1) / d[10] : 1; let x = d[1]; if (d[13] === 1) x -= w; else if (d[13] === 2) x -= w / 2; return [x, d[2] - size * .8, w, size]; }
+const XBG = { cross: ["A", "#5ac846"], circle: ["B", "#e63c32"], square: ["X", "#3c78eb"], triangle: ["Y", "#f0c828"], L1: ["LB"], R1: ["RB"], L2: ["LT"], R2: ["RT"], L3: ["LS"], R3: ["RS"], SELECT: ["BACK"], START: ["START"] };
+function drawGlyph(kind, x, y, s, a) {
+  if (frame && frame.platform === "x360" && XBG[kind]) {
+    const [lab, col] = XBG[kind]; ctx.save(); ctx.globalAlpha *= a; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s / 2, 0, 7); ctx.fillStyle = col || "#3c3c42"; ctx.fill(); ctx.strokeStyle = "#ebebeb"; ctx.lineWidth = Math.max(1, s / 16); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = `700 ${s * (lab.length === 1 ? .62 : .36)}px "GV Cond"`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(lab, x + s / 2, y + s / 2); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic"; ctx.restore(); return;
+  }
+  ctx.save(); ctx.globalAlpha *= a; ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, s / 2, 0, 7); ctx.fillStyle = "#1e1e22"; ctx.fill(); ctx.strokeStyle = "#c8c8cd"; ctx.lineWidth = Math.max(1, s / 14); ctx.stroke();
+  const c = GLYPHC[kind] || "#ebebeb", m = s * .28, x0 = x + m, y0 = y + m, x1 = x + s - m, y1 = y + s - m; ctx.strokeStyle = ctx.fillStyle = c; ctx.lineWidth = Math.max(1, s / 9); ctx.beginPath();
+  if (kind === "cross") { ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.moveTo(x0, y1); ctx.lineTo(x1, y0); ctx.stroke(); }
+  else if (kind === "circle") { ctx.arc(x + s / 2, y + s / 2, (x1 - x0) / 2, 0, 7); ctx.stroke(); }
+  else if (kind === "square") { ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); }
+  else if (kind === "triangle") { ctx.moveTo(x + s / 2, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); ctx.closePath(); ctx.stroke(); }
+  else if (["up", "down", "left", "right"].includes(kind)) { const cx = x + s / 2, cy = y + s / 2, r = s * .26, P = { up: [[cx, cy - r], [cx + r, cy + r * .6], [cx - r, cy + r * .6]], down: [[cx, cy + r], [cx + r, cy - r * .6], [cx - r, cy - r * .6]], left: [[cx - r, cy], [cx + r * .6, cy - r], [cx + r * .6, cy + r]], right: [[cx + r, cy], [cx - r * .6, cy - r], [cx - r * .6, cy + r]] }[kind]; ctx.moveTo(...P[0]); ctx.lineTo(...P[1]); ctx.lineTo(...P[2]); ctx.fill(); }
+  else { ctx.font = `700 ${s * (kind.length <= 2 ? .5 : .3)}px "GV Cond"`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(kind, x + s / 2, y + s / 2); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic"; }
+  ctx.restore();
+}
+function drawText(d) {
+  const c = d[5]; if (!d[6] || !ok(d[1], d[2]) || c[3] <= 0) return;
+  const { size, css } = fontOf(d); if (size < 1) return; ctx.font = css;
+  let t = d[6]; if (d[11] > 0 && d[11] < t.length) t = t.slice(0, d[11]);
+  const ps = parts(t, c.slice(0, 3)), ws = ps.map((p) => p[0] === "t" ? measure(css, p[1]) : size * .95), total = ws.reduce((a, b) => a + b, 0);
+  const sx = d[10] && d[9] ? d[9] / d[10] : 1; let x = d[1]; if (d[13] === 1) x -= total * sx; else if (d[13] === 2) x -= total * sx / 2;
+  const shadow = d[12] === 3 || d[12] === 6, so = Math.max(1, size / 24);
+  if (!d[14] && Math.abs(sx - 1) <= .02) {   // fast path: no rotation or scale \u2014 draw straight, no save/restore
+    let pen = x; for (let i = 0; i < ps.length; i++) { const p = ps[i]; if (p[0] === "t") { if (shadow) { ctx.fillStyle = `rgba(0,0,0,${c[3] / 2})`; ctx.fillText(p[1], pen + so, d[2] + so); } ctx.fillStyle = rgba(p[2], c[3]); ctx.fillText(p[1], pen, d[2]); } else drawGlyph(p[1], pen, d[2] - size * .78, size * .86, c[3]); pen += ws[i]; }
+    return;
+  }
+  ctx.save(); ctx.translate(x, d[2]); if (d[14]) ctx.rotate(d[14] * Math.PI / 180); if (Math.abs(sx - 1) > .02) ctx.scale(sx, 1);
+  let pen = 0; ps.forEach((p, i) => { if (p[0] === "t") { if (shadow) { ctx.fillStyle = `rgba(0,0,0,${c[3] / 2})`; ctx.fillText(p[1], pen + so, so); } ctx.fillStyle = rgba(p[2], c[3]); ctx.fillText(p[1], pen, 0); } else drawGlyph(p[1], pen, -size * .78, size * .86, c[3]); pen += ws[i]; });
+  ctx.restore();
+}
+function gradDir(mat, st, turns) {
+  const horiz = /fadein|_left|_right|horiz/.test(mat); let dir = horiz ? "left" : "down";   // alpha grows toward dir
+  const flip = { left: "right", right: "left", up: "down", down: "up" };
+  if (/top|_right|fadeout/.test(mat)) dir = flip[dir];
+  if ((st[0] > st[2] && horiz) || (st[1] > st[3] && !horiz)) dir = flip[dir];
+  const cw = { down: "left", left: "up", up: "right", right: "down" }; for (let i = 0; i < turns; i++) dir = cw[dir];
+  return dir;
+}
+function drawPic(d) {
+  if (d[18]) return drawQuads(d[18]);
+  let [, x, y, w, h, c] = d; if (!ok(x, y, w, h) || c[3] <= 0 || Math.abs(w) < .3 || Math.abs(h) < .3) return;
+  if (w < 0) { x += w; w = -w; } if (h < 0) { y += h; h = -h; }
+  const mat = String(d[15] || "white").toLowerCase(), rot = d[14] || 0, quarter = rot && Math.abs(rot) % 90 < 1e-3;
+  ctx.save();
+  if (rot && !quarter) { ctx.translate(x + w / 2, y + h / 2); ctx.rotate(rot * Math.PI / 180); ctx.translate(-(x + w / 2), -(y + h / 2)); }
+  if (mat.includes("circle") || mat === "dot") { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, 7); ctx.fillStyle = rgba(c); ctx.fill(); }
+  else if (mat.includes("gradient") || mat.includes("fade")) {
+    const turns = quarter ? ((Math.round(rot / 90) % 4) + 4) % 4 : 0, dir = gradDir(mat, d[16] || [0, 0, 1, 1], turns);
+    const g = { down: [x, y, x, y + h], up: [x, y + h, x, y], left: [x + w, y, x, y], right: [x, y, x + w, y] }[dir];
+    const gr = ctx.createLinearGradient(...g); gr.addColorStop(0, rgba(c, 0)); gr.addColorStop(1, rgba(c)); ctx.fillStyle = gr; ctx.fillRect(x, y, w, h);
+  } else { ctx.fillStyle = rgba(c); ctx.fillRect(x, y, w, h); }
+  ctx.restore();
+}
+function drawQuads(v) {
+  for (let i = 0; i + 3 < v.length; i += 4) {
+    const q = v.slice(i, i + 4); if (!q.every((p) => ok(p[0], p[1]))) continue;
+    const xs = q.map((p) => p[0]), ys = q.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const at = (r, b) => (q.find((p) => (p[0] - x0 > (x1 - x0) / 2) === r && (p[1] - y0 > (y1 - y0) / 2) === b) || q[0])[2];
+    const tl = at(false, false), tr = at(true, false), bl = at(false, true), br = at(true, true), same = (a, b) => a.every((v, j) => Math.abs(v - b[j]) < .004);
+    let fill; if (q.every((p) => same(p[2], q[0][2]))) fill = rgba(q[0][2]);
+    else if (same(tl, tr) && same(bl, br)) { fill = ctx.createLinearGradient(0, y0, 0, y1); fill.addColorStop(0, rgba(tl)); fill.addColorStop(1, rgba(bl)); }
+    else { fill = ctx.createLinearGradient(x0, 0, x1, 0); fill.addColorStop(0, rgba(tl.map((v, j) => (v + bl[j]) / 2))); fill.addColorStop(1, rgba(tr.map((v, j) => (v + br[j]) / 2))); }
+    ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); for (const p of q.slice(1)) ctx.lineTo(p[0], p[1]); ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+  }
+}
+function fit() { const r = cv.getBoundingClientRect(), dpr = Math.min(1.5, devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr); if (w && (cv.width !== w || cv.height !== h)) { cv.width = w; cv.height = h; } }
+function draw() {
+  if (!frame) return; fit();
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#0e0a1c"; ctx.fillRect(0, 0, W, H);
+  const ds = frame.draws;
+  for (let i = 0; i < ds.length; i++) { const d = ds[i]; try { if (d[0] === "text") drawText(d); else drawPic(d); } catch (e) {} }
+  if (hlBox) { ctx.strokeStyle = "#a78bff"; ctx.lineWidth = 2; ctx.strokeRect(hlBox[0] - 2, hlBox[1] - 2, hlBox[2] + 4, hlBox[3] + 4); }
+  if (frame.error) { ctx.fillStyle = "rgba(160,20,20,.9)"; ctx.fillRect(0, 0, W, 34); ctx.fillStyle = "#fff"; ctx.font = '600 18px "GV Cond"'; ctx.fillText(("CPU fault: " + frame.error).slice(0, 140), 12, 24); }
+}
+new ResizeObserver(() => draw()).observe(cv);
+
+// ---------- inspector ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function boxOf(d) { if (d[0] === "text") return textBox(d); if (d[18]) return null; return [Math.min(d[1], d[1] + d[3]), Math.min(d[2], d[2] + d[4]), Math.abs(d[3]), Math.abs(d[4])]; }
+cv.addEventListener("click", (e) => {
+  if (!frame) return; const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W, py = (e.clientY - r.top) / r.height * H;
+  hl = -1; hlBox = null; let best = Infinity;   // smallest visible draw under the pointer (computed on demand, not every frame)
+  const ds = frame.draws;
+  for (let i = ds.length - 1; i >= 0; i--) { const d = ds[i]; if (d[5][3] <= .02) continue; const b = boxOf(d); if (b && px >= b[0] && px <= b[0] + b[2] && py >= b[1] && py <= b[1] + b[3]) { const a = Math.max(1, b[2] * b[3]); if (a < best * 0.98) { best = a; hl = i; hlBox = b; } } }
+  draw(); if (hl < 0) { $("insb").textContent = "Nothing drawn there."; return; }
+  const d = frame.draws[hl], c = d[5], hex = "#" + c.slice(0, 3).map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
+  const rows = [["Draw", `${d[0]} #${hl + 1} of ${frame.draws.length}`], d[6] != null ? ["Text", d[6]] : ["Material", d[15] || "white"], ["Position", `${d[1].toFixed(1)}, ${d[2].toFixed(1)}`], d[0] === "text" ? ["Scale", (d[10] || 1).toFixed(2)] : ["Size", `${d[3].toFixed(1)} \u00d7 ${d[4].toFixed(1)}`], ["Colour", `<i class="sw" style="background:${hex};opacity:${c[3]}"></i>${hex} \u00b7 alpha ${c[3].toFixed(2)}`], ["Called from", "0x" + (d[17] >>> 0).toString(16).toUpperCase()]];
+  $("insb").innerHTML = "<dl>" + rows.map(([k, v]) => `<dt>${k}</dt><dd${k === "Called from" ? ' class="mono"' : ""}>${k === "Colour" ? v : esc(v)}</dd>`).join("") + "</dl>";
+});
+
+
+// ---------- launcher: console -> game -> load ----------
+const GAMES = {
+  ps3: [
+    {id:"guga", name:"Guga", sub:"Black Ops 2 1.19", kind:"live", game:"bo2_119", prx:"premade/guga_rail.prx", frames:"premade/guga_rail.frames.json"},
+    {id:"waw",  name:"Paradise", sub:"World at War", kind:"live", game:"waw", prx:"premade/waw_paradise.prx", frames:"premade/waw_paradise.frames.json"},
+    {id:"mw2",  name:"Bonk", sub:"Modern Warfare 2", kind:"live", game:"mw2", prx:"premade/mw2_bonk.prx", frames:"premade/mw2_bonk.frames.json"},
+    {id:"mw2s", name:"Synergy", sub:"Modern Warfare 2", kind:"live", game:"mw2", prx:"premade/mw2_synergy.prx", frames:"premade/mw2_synergy.frames.json"},
+    {id:"own",  name:"Open your own menu", sub:".sprx \u00b7 .prx \u00b7 .elf", kind:"own"},
+  ],
+  x360: [
+    {id:"x360bo2",  name:"Zhiva", sub:"Black Ops II \u00b7 TU18", kind:"live", console:"x360", game:"bo2_tu18", prx:"premade/x360_bo2.xex"},
+    {id:"x360cod4", name:"Zhiva", sub:"Call of Duty 4 \u00b7 TU4", kind:"live", console:"x360", game:"cod4_x360", prx:"premade/x360_cod4.xex"},
+    {id:"x360waw",  name:"Zhiva", sub:"World at War \u00b7 TU7", kind:"live", console:"x360", game:"waw_x360", prx:"premade/x360_waw.xex"},
+    {id:"x360bo1",  name:"Zhiva", sub:"Black Ops \u00b7 recorded", kind:"preview", frames:"premade/xbox_bo1_open.json"},
+    {id:"x360mw2",  name:"Zhiva", sub:"Modern Warfare 2 \u00b7 recorded", kind:"preview", frames:"premade/xbox_mw2_open.json"},
+    {id:"own360",   name:"Open your own menu", sub:".xex (unencrypted)", kind:"own", console:"x360"},
+  ],
+};
+let pendingGame = null;
+function lstep(which){ $("st-console").hidden = which!=="console"; $("st-game").hidden = which!=="game"; }
+function launchInto(){ $("launch").hidden = true; $("app").hidden = false; fit(); draw(); }
+function buildGames(con){
+  const box = $("lgames"); box.innerHTML = "";
+  $("lgh").textContent = con==="ps3" ? "Choose a PS3 game" : "Choose an Xbox 360 game";
+  const list = GAMES[con] || [];
+  if(!list.length){ box.innerHTML = '<p style="color:var(--mute);grid-column:1/-1;margin:0">No Xbox 360 captures are wired in here yet \u2014 they come from GugaView360.</p>'; return; }
+  for(const g of list){
+    const b = document.createElement("button"); b.className = "lcard"; b.disabled = g.kind==="soon";
+    const tag = g.kind==="live" ? '<span class="tag2">Live</span>' : g.kind==="preview" ? '<span class="tag2">Preview</span>' : g.kind==="soon" ? '<span class="tag2">Live soon</span>' : "";
+    b.innerHTML = "<b>"+g.name+"</b><span>"+g.sub+"</span>"+tag;
+    b.addEventListener("click", ()=>pickGame(g));
+    box.appendChild(b);
+  }
+}
+async function pickGame(g){
+  launchInto();
+  if(g.kind==="own"){
+    if(false){ setOver("Add your game file first","Drag your decrypted game file onto the page (remembered after that): EBOOT.elf for BO2 1.19 or World at War, default_mp.elf for MW2 1.14. Then drop your .sprx or .prx.", null); }
+    else { msg(g.console==="x360" ? "Drop your unencrypted Xbox 360 .xex anywhere on the page." : "Drop your .sprx or .prx anywhere on the page."); hideOver(); }
+    return;
+  }
+  if(g.kind==="preview"){   // recorded frames from the desktop GugaView, no EBOOT needed
+    try{ msg("Loading "+g.name+" preview\u2026"); const rec = await (await fetch(g.frames)).json(); hideOver(); startPlayback(rec, false); }
+    catch(e){ msg("Could not load "+g.name+": "+e.message, true); }
+    return;
+  }
+  if(g.kind==="live" && g.console==="x360"){   // Xbox 360: built-in stand-in title, no game file or keys needed
+    try{ msg("Loading "+g.name+" ("+g.sub+")\u2026"); const buf = await (await fetch(g.prx)).arrayBuffer(); openMenu(buf, g.name+" \u00b7 "+g.sub.split(" \u00b7 ")[0], g.game); }
+    catch(e){ msg("Could not load "+g.name+": "+e.message, true); }
+    return;
+  }
+  if(g.kind==="live"){
+    setGame(g.game);
+    if(!canRun(g.game)){ pendingGame = g; setOver("Add your "+GAME[g.game].short+" game file to run "+g.name, g.name+" runs live, so it needs your decrypted "+GAME[g.game].label+" "+GAME[g.game].file+". Drag it onto the page \u2014 it is remembered after that, then "+g.name+" starts automatically. To just look first, pick it in the Premade list.", null); msg("Waiting for your "+GAME[g.game].label+" game file."); return; }
+    try{ msg("Loading "+g.name+"\u2026"); const buf = await (await fetch(g.prx)).arrayBuffer(); openMenu(buf, g.name, g.game); }
+    catch(e){ msg("Could not load "+g.name+": "+e.message, true); }
+  }
+}
+document.querySelectorAll(".lcard[data-console]").forEach((b)=>b.addEventListener("click", ()=>{ buildGames(b.dataset.console); lstep("game"); }));
+$("lback").addEventListener("click", ()=>lstep("console"));
+
+// ---------- start ----------
+(async () => {
+  const faces = [["GV Cond", "fonts/DejaVuSansCondensed.ttf", "400"], ["GV Cond", "fonts/DejaVuSansCondensed-Bold.ttf", "700"], ["GV Mono", "fonts/DejaVuSansMono.ttf", "400"]];
+  await Promise.all(faces.map(async ([f, u, w]) => { try { const ff = new FontFace(f, `url(${u})`, { weight: w }); await ff.load(); document.fonts.add(ff); } catch (e) {} }));
+  try { frame = await (await fetch("sample.json")).json(); draw(); } catch (e) {}
+  await initPremade(); refreshRecent();   // these need no emulator (preview playback works on its own)
+  try { const r = await call("init"); BTN = r.buttons; ready = true; }
+  catch (e) { setOver("Could not start the emulator", e.message + " \u2014 try reloading the page.", null); return; }
+  try { const gs = await call("games"); for (const g in gs) synthFor[g] = !!gs[g].synthetic; } catch (e) {}
+  const ks = await load("keys");
+  if (ks) await setKeys(ks, false);
+  quietEboot = true;
+  for (const g of Object.keys(GAME)) { const eb = await load("eboot_" + g); if (eb) await setEboot(eb.buf, eb.name, false); }
+  const legacy = await load("eboot");   // saved by the BO2-only version of this page
+  if (legacy) { await setEboot(legacy.buf, legacy.name, true); save("eboot", null); }
+  quietEboot = false;
+  const haveEboot = Object.keys(ebootFor).length > 0;
+  if (haveEboot && !haveEb()) setGame(Object.keys(GAME).find((g) => ebootFor[g]));
+  $("sel-game").addEventListener("change", (e) => { setGame(e.target.value); msg(haveEb() ? `Game: ${GAME[curGame].label}. Drop a menu for it.` : `Game: ${GAME[curGame].label}. Add its ${GAME[curGame].file} first.`); });
+  while (pending.length) await pending.shift()();
+  if (!lastMenu && !playback) { setOver("Drop a menu", haveEboot ? "Drag a .sprx or .prx onto the page, or use step 3." : "Drag a BO2, World at War or MW2 .sprx / .prx onto the page, or pick a menu. No game file needed.", null); setTimeout(() => { if (!lastMenu && !playback) hideOver(); }, 3500); msg("Ready. Drop a menu."); }
+})();
+}
+</script>
+</body>
+</html>

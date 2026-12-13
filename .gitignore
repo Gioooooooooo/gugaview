@@ -1,0 +1,32 @@
+# Local Python environments and generated files
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+out/
+*.log
+*_log.txt
+
+# Local machine configuration and credentials
+gugaview.json
+**/gugaview.json.bak*
+**/gugaview.json.backup-*
+.deploy_state.json
+**/.deploy_state.json
+
+# Console dumps, encrypted game files, and menu plugins
+*.xex
+*.xexp
+*.elf
+*.iso
+*.prx
+*.sprx
+*.7z
+
+# Local/editor backups
+*.backup-*
+*.bak_*
+*.bak
+*.claude-*.bak
+build_*.txt

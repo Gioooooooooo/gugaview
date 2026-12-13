@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Guga — rail build (new look)",
+    "frames": "premade/guga_rail.frames.json"
+  },
+  {
+    "name": "Genisys 3.4 — preview",
+    "frames": "premade/genisys.frames.json"
+  },
+  {
+    "name": "Lunar 1.0 — preview",
+    "frames": "premade/lunar.frames.json"
+  },
+  {
+    "name": "Synergy Framework (MW2)",
+    "frames": "premade/mw2_synergy.frames.json",
+    "game": "mw2"
+  },
+  {
+    "name": "Bonk.io (MW2)",
+    "frames": "premade/mw2_bonk.frames.json",
+    "game": "mw2"
+  },
+  {
+    "name": "Paradise SPRX (WaW)",
+    "frames": "premade/waw_paradise.frames.json",
+    "game": "waw"
+  },
+  {
+    "name": "Zhiva (Xbox 360 BO2 TU18)",
+    "game": "bo2_tu18",
+    "console": "x360"
+  },
+  {
+    "name": "Zhiva (Xbox 360 COD4 TU4)",
+    "game": "cod4_x360",
+    "console": "x360"
+  },
+  {
+    "name": "Zhiva (Xbox 360 WaW TU7)",
+    "game": "waw_x360",
+    "console": "x360"
+  }
+]

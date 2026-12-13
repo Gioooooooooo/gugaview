@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gugaview"
+version = "0.1.0"
+description = "Render PS3 SPRX mod menus without a PS3: PPC64 emulation of the plugin, game-boundary HLE, live preview."
+requires-python = ">=3.10"
+dependencies = ["pillow>=10"]
+
+[project.optional-dependencies]
+gui = ["pygame>=2.5"]
+disasm = ["capstone>=5"]
+build = ["pyinstaller>=6", "pygame>=2.5", "capstone>=5"]
+
+[project.scripts]
+gugaview = "gugaview.app.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gugaview*"]
+
+[tool.setuptools.package-data]
+"gugaview.render" = ["fonts/*"]
+"gugaview.app" = ["data/*"]

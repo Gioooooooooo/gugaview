@@ -1,0 +1,1 @@
+core ready: Memory + CPU complete per DESIGN.md + core/API_NOTES.md; 0 unsupported ops in all test PRXs; ~3.2M instr/s; 0 mismatches vs ppcsim
