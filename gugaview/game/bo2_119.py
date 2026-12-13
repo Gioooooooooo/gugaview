@@ -489,3 +489,10 @@ PROFILE = BO2Profile(
     ],
     menu_hints=MENU_HINTS,
 )
+
+# Synthetic stand-in EBOOT (built from scratch, no game bytes) for visitors without a decrypted EBOOT; used when no
+# EBOOT is found or GUGAVIEW_SYNTH=1. Set on this instance only: the WaW/MW2 profiles subclass BO2Profile and must not
+# inherit it.
+from . import synth_bo2_119 as _synth  # noqa: E402
+
+PROFILE.synthetic_eboot = _synth.build

@@ -76,12 +76,60 @@ def _run_scetool(tool, data, wsl_distro=None):
                 pass
 
 
+def extract_plain_self(data):
+    """Fake-signed / debug SELF (key revision 0x8000) whose sections are stored unencrypted: rebuild the ELF
+    straight from the SELF container (no keys, no scetool). Returns None for anything else (retail SELFs)."""
+    import struct
+    import zlib
+    try:
+        if data[:4] != SCE_MAGIC:
+            return None
+        key_rev, hdr_type = struct.unpack_from(">HH", data, 8)
+        if key_rev != 0x8000 or hdr_type != 1:
+            return None
+        _t, _app, elf_off, ph_off, _sh, sec_off = struct.unpack_from(">6Q", data, 0x20)
+        ehdr = bytearray(data[elf_off:elf_off + 0x40])
+        if ehdr[:4] != b"\x7fELF" or ehdr[4] != 2:
+            return None
+        phoff = struct.unpack_from(">Q", ehdr, 0x20)[0]
+        phentsize, phnum = struct.unpack_from(">HH", ehdr, 0x36)
+        phdrs = data[ph_off:ph_off + phentsize * phnum]
+        segs, end = [], phoff + len(phdrs)
+        for i in range(phnum):
+            so, ss, comp, _u0, _u1, enc = struct.unpack_from(">QQIIII", data, sec_off + 32 * i)
+            p_off, p_filesz = struct.unpack_from(">QQ", phdrs, phentsize * i + 8)[0], \
+                struct.unpack_from(">Q", phdrs, phentsize * i + 0x20)[0]
+            if enc == 1:                       # 1 = encrypted: needs keys
+                return None
+            blob = data[so:so + ss]
+            if comp == 2:
+                blob = zlib.decompress(blob)
+            if len(blob) != p_filesz:
+                return None
+            segs.append((p_off, blob))
+            end = max(end, p_off + len(blob))
+        struct.pack_into(">Q", ehdr, 0x28, 0)                                                   # e_shoff = 0
+        struct.pack_into(">HHH", ehdr, 0x3A, 0, 0, 0)                                           # no sections
+        out = bytearray(end)
+        out[0:0x40] = ehdr
+        out[phoff:phoff + len(phdrs)] = phdrs
+        for off, blob in segs:
+            out[off:off + len(blob)] = blob
+        return bytes(out)
+    except (struct.error, zlib.error, IndexError):
+        return None
+
+
 def decrypt(data, scetool=None, name="input.sprx", wsl_distro=None):
     """Return decrypted ELF bytes for SCE data. Results are cached by content hash."""
     h = hashlib.sha1(data).hexdigest()
     cached = os.path.join(cache_dir(), h + ".elf")
     if os.path.exists(cached):
         return open(cached, "rb").read()
+    plain = extract_plain_self(data)            # debug / fake-signed SELF: no keys needed
+    if plain is not None:
+        open(cached, "wb").write(plain)
+        return plain
     tool = find_scetool(scetool)
     if not tool:
         raise DecryptError("this file is encrypted (SCE header). Point GugaView at your scetool "

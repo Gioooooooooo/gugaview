@@ -30,3 +30,12 @@ gugaview.json
 *.bak
 *.claude-*.bak
 build_*.txt
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+id_ed25519
+.DS_Store
+node_modules/

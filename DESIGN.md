@@ -108,3 +108,21 @@ recorded in `session.unhandled` with caller address and arguments.
   width 0x01C1DAAC (1280) in the EBOOT BSS.
 - Full menu list of the user's builds in `src/tools/*.py`; the old Kebab-only harness is `src/tools/emu_integration.py`
   + `src/tools/gui_preview.py` (reference for expected output and for regression comparison).
+
+## WaW (T4, PS3 MP) facts (profile `game/waw.py`, EBOOT = HEN EBOOT.BIN decrypted, TOC 0x897620)
+- Menus (ParadiseWAW) detour game code with plain stores into EBOOT text (no syscall 905/PS3MAPI). The profile
+  watches stores into EBOOT text (`mem.on_write`) and records them as patches, so detours appear as usual.
+  Paradise: 0x1D8B88 -> menu tick+draw (per-frame timing routine, called from 0x1D99A8), 0x1A71E0 / 0x1B6198 ->
+  aimbot. Frame call: 0x1D8B88 when hooked.
+- Pad: s16 XINPUT-layout button word at 0x02918EF2 (gpad state block 0x02918EF0): Up 1, Down 2, Left 4, Right 8,
+  Start 0x10, Select 0x20, L3 0x40, R3 0x80, L1 0x100, R1 0x200, Cross 0x1000, Circle 0x2000, Square 0x4000,
+  Triangle 0x8000. The profile writes it from PadState at frame start.
+- Engine: R_AddCmdDrawText 0x587588, R_AddCmdDrawStretchPic 0x587A18, R_RegisterFont 0x569278,
+  Material_RegisterHandle 0x57C840, CG_GameMessage 0x155D78, va 0x3C7CB0, Cbuf_AddText 0x329CC8,
+  Cmd_ExecuteSingleCommand 0x32B7F0, SV_GameSendServerCommand 0x361410, SV_GetConfigstring 0x363170,
+  Scr_AddString 0x4D5A30, Scr_Notify 0x2F9F10, SV_AddTestClient 0x35FC20, CG_LocationalTrace 0x1A3B38,
+  Com_GetClientDObj 0x334A78, CG_DObjGetWorldTagPos 0x142B48. dvar_t current value at +0x10.
+- `waw_in_match` (config key) / GUGAVIEW_WAW_IN_MATCH=1 fakes the globals menus use to detect a match
+  (0xA95CD8, 0xA95CE0, *(0x873D24)+0xF, **(0x8715B0)).
+- Debug/fake-signed SELFs (key revision 0x8000, sections not encrypted) are rebuilt by `loader/self.py`
+  without scetool (ParadiseWAW CFW 1.3, the CFW EBOOT.BIN, some BO2 builds).

@@ -165,13 +165,27 @@ class Session:
         self._in_game_write = False
         self._loading = True
 
-        eboot = self.profile.find_eboot(self.cfg)
-        if not eboot:
+        # Synthetic EBOOT: a stand-in executable the game profile builds itself (no game code or data copied
+        # from the real EBOOT), used when the visitor has no game file or when forced with
+        # GUGAVIEW_SYNTH=1 / config "synthetic_eboot": true. A profile opts in by defining
+        # synthetic_eboot(cfg) -> bytes (an ELF64 image the normal loader accepts).
+        extra = getattr(self.cfg._c, "extra", None) or {}
+        force_synth = (os.environ.get("GUGAVIEW_SYNTH") == "1" or bool(self.cfg.synthetic_eboot)
+                       or bool(extra.get("synthetic_eboot")))
+        make_synth = getattr(self.profile, "synthetic_eboot", None)
+        eboot = None if force_synth else self.profile.find_eboot(self.cfg)
+        self.synthetic = False
+        if eboot:
+            self.eboot_path = eboot
+            self.eboot_data = open(eboot, "rb").read()
+        elif callable(make_synth):
+            self.synthetic = True
+            self.eboot_path = "<synthetic %s>" % self.profile.key
+            self.eboot_data = make_synth(self.cfg)
+        else:
             raise FileNotFoundError(f"no EBOOT.elf for {self.profile.title}: set eboot_path in the config "
                                     f"or GUGAVIEW_EBOOT (decrypted {self.profile.title_id} EBOOT)")
-        self.eboot_path = eboot
-        self.eboot_data = open(eboot, "rb").read()
-        self.exe = load_executable(mem, eboot, self.eboot_data)
+        self.exe = load_executable(mem, self.eboot_path, self.eboot_data)
         if self.cfg.null_page is not False and not mem.is_mapped(0, 1) and self.exe.start >= 0x10000:
             # empty game state: menus that follow null game pointers read zeros instead of faulting
             mem.map(0, 0x10000, "null page (zeros)", "rw")
